@@ -380,13 +380,40 @@ class Layout {
   // tile at Chebyshev distance 2..3 from the controller — far enough off the
   // controller to clear the upgrader cluster, near enough to stay in upgrade range.
   controllerContainerTile(haulField) {
-    const path = this.tracePath(haulField, this.controller.x, this.controller.y);
+    const cx = this.controller.x, cy = this.controller.y;
+
+    // Pass 1: original logic — tiles ON the anchor→controller path at Chebyshev 2–3.
+    const path = this.tracePath(haulField, cx, cy);
     for (let i = path.length - 1; i >= 0; i--) {
       const { x, y } = path[i];
-      const dist = Math.max(Math.abs(x - this.controller.x), Math.abs(y - this.controller.y));
+      const dist = Math.max(Math.abs(x - cx), Math.abs(y - cy));
       if (dist < 2 || dist > 3) continue;
       if (this.buildableTile(x, y)) return { x, y };
     }
+
+    // Pass 2 (fallback): search ALL buildable tiles at Chebyshev 2–4, pick the
+    // one with the shortest haul distance back to the anchor. The path
+    // restriction is a nice-to-have — the hauler just needs a reachable tile.
+    // Distance 4 is still within upgrade range for a positioned upgrader at
+    // range 3 from the controller (container feeds the upgrader at range 1).
+    let best = null;
+    let bestHaul = Infinity;
+    for (let dx = -4; dx <= 4; dx++) {
+      for (let dy = -4; dy <= 4; dy++) {
+        const x = cx + dx, y = cy + dy;
+        const dist = Math.max(Math.abs(dx), Math.abs(dy));
+        if (dist < 2 || dist > 4) continue;
+        if (!this.buildableTile(x, y)) continue;
+        const h = haulField[idx(x, y)];
+        if (!isFinite(h)) continue;
+        if (h < bestHaul) {
+          bestHaul = h;
+          best = { x, y };
+        }
+      }
+    }
+    if (best) return best;
+
     return null;
   }
 
